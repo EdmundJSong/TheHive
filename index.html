@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>The Hive</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: linear-gradient(135deg, #0a0a1a 0%, #1a1a3a 100%);
+      color: white;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .title {
+      font-size: 1.6rem;
+      font-weight: 300;
+      letter-spacing: 0.4em;
+      margin-bottom: 30px;
+      opacity: 0.85;
+      text-transform: uppercase;
+    }
+
+    .xy-pad {
+      width: 100%;
+      max-width: 320px;
+      aspect-ratio: 1;
+      border-radius: 24px;
+      position: relative;
+      overflow: hidden;
+      cursor: pointer;
+      transition: box-shadow 0.3s ease, background 0.3s ease;
+      background: hsl(250, 50%, 18%);
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+      border: 1px solid hsla(250, 80%, 50%, 0.3);
+    }
+
+    .xy-pad.playing {
+      box-shadow: 0 0 60px hsla(250, 80%, 50%, 0.4), inset 0 0 60px hsla(250, 80%, 50%, 0.2);
+    }
+
+    .grid-overlay {
+      position: absolute;
+      inset: 0;
+      background-image: 
+        linear-gradient(to right, hsla(250, 80%, 50%, 0.12) 1px, transparent 1px),
+        linear-gradient(to bottom, hsla(250, 80%, 50%, 0.12) 1px, transparent 1px);
+      background-size: 20% 20%;
+      pointer-events: none;
+    }
+
+    .touch-glow {
+      position: absolute;
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: radial-gradient(circle, hsla(250, 80%, 50%, 1) 0%, transparent 70%);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      opacity: 0.5;
+      transition: width 0.2s, height 0.2s, opacity 0.3s;
+    }
+
+    .touch-glow.active {
+      width: 90px;
+      height: 90px;
+      opacity: 1;
+    }
+
+    .touch-dot {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: white;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      box-shadow: 0 0 25px hsla(250, 80%, 50%, 1);
+    }
+
+    .axis-label {
+      position: absolute;
+      font-size: 0.65rem;
+      opacity: 0.45;
+      letter-spacing: 0.2em;
+      pointer-events: none;
+    }
+
+    .axis-label.x {
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    .axis-label.y {
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%) rotate(-90deg);
+    }
+
+    .start-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.35);
+      font-size: 0.85rem;
+      letter-spacing: 0.25em;
+      opacity: 0.9;
+      pointer-events: none;
+      transition: opacity 0.3s;
+    }
+
+    .start-overlay.hidden {
+      opacity: 0;
+    }
+
+    .trigger-btn {
+      margin-top: 40px;
+      width: 110px;
+      height: 110px;
+      border-radius: 50%;
+      border: none;
+      background: radial-gradient(circle, #e74c3c 0%, #922b21 100%);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      transition: all 0.15s ease-out;
+    }
+
+    .trigger-btn:active,
+    .trigger-btn.pulse {
+      background: radial-gradient(circle, #ff6b6b 0%, #c0392b 100%);
+      box-shadow: 0 0 50px rgba(231, 76, 60, 0.8), 0 0 100px rgba(231, 76, 60, 0.4);
+      transform: scale(1.1);
+    }
+
+    .trigger-btn .icon {
+      font-size: 2rem;
+      margin-bottom: 4px;
+    }
+
+    .trigger-btn .label {
+      font-size: 0.6rem;
+      letter-spacing: 0.15em;
+      opacity: 0.9;
+    }
+
+    .sample-indicator {
+      margin-top: 18px;
+      height: 22px;
+      font-size: 0.75rem;
+      opacity: 0;
+      transition: opacity 0.3s;
+      letter-spacing: 0.12em;
+    }
+
+    .sample-indicator.visible {
+      opacity: 0.7;
+    }
+
+    .instructions {
+      margin-top: 28px;
+      font-size: 0.6rem;
+      opacity: 0.35;
+      text-align: center;
+      line-height: 1.9;
+      max-width: 280px;
+    }
+
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: #0a0a1a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      transition: opacity 0.5s;
+    }
+
+    .loading-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .loading-text {
+      font-size: 1rem;
+      letter-spacing: 0.3em;
+      opacity: 0.7;
+    }
+
+    .loading-bar {
+      width: 200px;
+      height: 3px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 2px;
+      margin-top: 20px;
+      overflow: hidden;
+    }
+
+    .loading-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #667eea, #764ba2);
+      width: 0%;
+      transition: width 0.3s;
+    }
+  </style>
+</head>
+<body>
+  <!-- Loading Screen -->
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="loading-text">LOADING HIVE</div>
+    <div class="loading-bar">
+      <div class="loading-bar-fill" id="loadingBar"></div>
+    </div>
+  </div>
+
+  <!-- Title -->
+  <h1 class="title">The Hive</h1>
+
+  <!-- X-Y Pad -->
+  <div class="xy-pad" id="xyPad">
+    <div class="grid-overlay" id="gridOverlay"></div>
+    <div class="touch-glow" id="touchGlow"></div>
+    <div class="touch-dot" id="touchDot"></div>
+    <span class="axis-label x">PITCH</span>
+    <span class="axis-label y">FILTER</span>
+    <div class="start-overlay" id="startOverlay">TOUCH TO AWAKEN</div>
+  </div>
+
+  <!-- Trigger Button -->
+  <button class="trigger-btn" id="triggerBtn">
+    <span class="icon">⚡</span>
+    <span class="label">TRIGGER</span>
+  </button>
+
+  <!-- Sample Indicator -->
+  <div class="sample-indicator" id="sampleIndicator"></div>
+
+  <!-- Instructions -->
+  <div class="instructions">
+    Touch pad to play & manipulate · Button triggers random sample<br>
+    Touch pad again to restart loop
+  </div>
+
+  <script>
+    // Audio files configuration
+    const AUDIO_FILES = {
+      pad: 'TheGhost_v1_012626.mp3',
+      samples: [
+        'Sound1_Zap1.mp3',
+        'Sound2_Zap2.mp3',
+        'Sound3_PowerUp.mp3',
+        'Sound4_HighUp.mp3',
+        'Sound5_PhaseUp.mp3',
+        'Sound6_Clix.mp3'
+      ]
+    };
+
+    const SAMPLE_NAMES = ['Zap1', 'Zap2', 'PowerUp', 'HighUp', 'PhaseUp', 'Clix'];
+
+    // State
+    let audioContext = null;
+    let padBuffer = null;
+    let sampleBuffers = [];
+    let padSource = null;
+    let gainNode = null;
+    let filterNode = null;
+    let isPlaying = false;
+    let isPadActive = false;
+    let touchPos = { x: 0.5, y: 0.5 };
+
+    // DOM Elements
+    const xyPad = document.getElementById('xyPad');
+    const touchGlow = document.getElementById('touchGlow');
+    const touchDot = document.getElementById('touchDot');
+    const startOverlay = document.getElementById('startOverlay');
+    const gridOverlay = document.getElementById('gridOverlay');
+    const triggerBtn = document.getElementById('triggerBtn');
+    const sampleIndicator = document.getElementById('sampleIndicator');
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    const loadingBar = document.getElementById('loadingBar');
+
+    // Initialize position
+    updateTouchVisuals(0.5, 0.5);
+
+    // Load audio files
+    async function loadAudio() {
+      try {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        
+        const totalFiles = 1 + AUDIO_FILES.samples.length;
+        let loadedFiles = 0;
+
+        const updateProgress = () => {
+          loadedFiles++;
+          const percent = (loadedFiles / totalFiles) * 100;
+          loadingBar.style.width = percent + '%';
+        };
+
+        // Load pad audio
+        const padResponse = await fetch(AUDIO_FILES.pad);
+        const padData = await padResponse.arrayBuffer();
+        padBuffer = await audioContext.decodeAudioData(padData);
+        updateProgress();
+
+        // Load sample audio files
+        for (const sampleFile of AUDIO_FILES.samples) {
+          const response = await fetch(sampleFile);
+          const data = await response.arrayBuffer();
+          const buffer = await audioContext.decodeAudioData(data);
+          sampleBuffers.push(buffer);
+          updateProgress();
+        }
+
+        // Hide loading overlay
+        setTimeout(() => {
+          loadingOverlay.classList.add('hidden');
+        }, 300);
+
+      } catch (error) {
+        console.error('Error loading audio:', error);
+        document.querySelector('.loading-text').textContent = 'TAP TO START';
+        loadingBar.parentElement.style.display = 'none';
+        loadingOverlay.addEventListener('click', () => {
+          loadingOverlay.classList.add('hidden');
+          initAudioContext();
+        });
+      }
+    }
+
+    function initAudioContext() {
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioContext.state === 'suspended') {
+        audioContext.resume();
+      }
+    }
+
+    function startPad() {
+      if (!audioContext || !padBuffer || isPlaying) return;
+
+      initAudioContext();
+
+      // Create nodes
+      padSource = audioContext.createBufferSource();
+      gainNode = audioContext.createGain();
+      filterNode = audioContext.createBiquadFilter();
+
+      // Configure
+      padSource.buffer = padBuffer;
+      padSource.loop = true;
+      
+      filterNode.type = 'lowpass';
+      filterNode.frequency.setValueAtTime(2000, audioContext.currentTime);
+      filterNode.Q.setValueAtTime(3, audioContext.currentTime);
+      
+      gainNode.gain.setValueAtTime(0.8, audioContext.currentTime);
+
+      // Connect: source -> filter -> gain -> output
+      padSource.connect(filterNode);
+      filterNode.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+
+      // Start
+      padSource.start();
+      isPlaying = true;
+
+      // Update visuals
+      xyPad.classList.add('playing');
+      startOverlay.classList.add('hidden');
+      touchGlow.classList.add('active');
+
+      // Apply initial position
+      updateSound(touchPos.x, touchPos.y);
+    }
+
+    function stopPad() {
+      if (padSource) {
+        try {
+          padSource.stop();
+        } catch (e) {}
+        padSource = null;
+      }
+      isPlaying = false;
+      xyPad.classList.remove('playing');
+      touchGlow.classList.remove('active');
+    }
+
+    function updateSound(x, y) {
+      if (!audioContext || !padSource) return;
+
+      // X controls playback rate (pitch): 0.5 to 2.0
+      const playbackRate = 0.5 + (x * 1.5);
+      padSource.playbackRate.setTargetAtTime(playbackRate, audioContext.currentTime, 0.1);
+
+      // Y controls filter: 200Hz to 8000Hz (inverted - top is bright)
+      const filterFreq = 200 + ((1 - y) * 7800);
+      filterNode.frequency.setTargetAtTime(filterFreq, audioContext.currentTime, 0.1);
+    }
+
+    function updateTouchVisuals(x, y) {
+      const percentX = x * 100;
+      const percentY = y * 100;
+      
+      touchGlow.style.left = percentX + '%';
+      touchGlow.style.top = percentY + '%';
+      touchDot.style.left = percentX + '%';
+      touchDot.style.top = percentY + '%';
+
+      // Update colors based on position
+      const hue = 220 + (x * 60);
+      const saturation = 50 + (y * 30);
+      const lightness = 15 + (y * 15);
+      
+      xyPad.style.background = `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+      xyPad.style.borderColor = `hsla(${hue}, 80%, 50%, 0.4)`;
+      
+      const glowColor = `hsla(${hue}, 80%, 50%, 1)`;
+      touchGlow.style.background = `radial-gradient(circle, ${glowColor} 0%, transparent 70%)`;
+      touchDot.style.boxShadow = `0 0 25px ${glowColor}`;
+      
+      gridOverlay.style.backgroundImage = `
+        linear-gradient(to right, hsla(${hue}, 80%, 50%, 0.12) 1px, transparent 1px),
+        linear-gradient(to bottom, hsla(${hue}, 80%, 50%, 0.12) 1px, transparent 1px)
+      `;
+    }
+
+    function handlePadInteraction(clientX, clientY) {
+      const rect = xyPad.getBoundingClientRect();
+      const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+      
+      touchPos = { x, y };
+      updateTouchVisuals(x, y);
+      
+      if (isPlaying) {
+        updateSound(x, y);
+      }
+    }
+
+    function playSample(index) {
+      if (!audioContext || !sampleBuffers[index]) return;
+
+      initAudioContext();
+
+      const source = audioContext.createBufferSource();
+      const gain = audioContext.createGain();
+      
+      source.buffer = sampleBuffers[index];
+      gain.gain.setValueAtTime(0.9, audioContext.currentTime);
+      
+      source.connect(gain);
+      gain.connect(audioContext.destination);
+      source.start();
+    }
+
+    // Pad event handlers
+    function onPadStart(e) {
+      e.preventDefault();
+      isPadActive = true;
+      
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      
+      handlePadInteraction(clientX, clientY);
+      
+      if (!isPlaying) {
+        startPad();
+      }
+    }
+
+    function onPadMove(e) {
+      if (!isPadActive) return;
+      e.preventDefault();
+      
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      
+      handlePadInteraction(clientX, clientY);
+    }
+
+    function onPadEnd(e) {
+      isPadActive = false;
+    }
+
+    // Button handler
+    function onTriggerPress(e) {
+      e.preventDefault();
+      
+      // Stop pad
+      stopPad();
+      startOverlay.classList.remove('hidden');
+      
+      // Play random sample
+      const randomIndex = Math.floor(Math.random() * sampleBuffers.length);
+      playSample(randomIndex);
+      
+      // Visual feedback
+      triggerBtn.classList.add('pulse');
+      setTimeout(() => triggerBtn.classList.remove('pulse'), 300);
+      
+      // Show sample name
+      sampleIndicator.textContent = '▸ ' + SAMPLE_NAMES[randomIndex];
+      sampleIndicator.classList.add('visible');
+      setTimeout(() => sampleIndicator.classList.remove('visible'), 1500);
+    }
+
+    // Event listeners
+    xyPad.addEventListener('mousedown', onPadStart);
+    xyPad.addEventListener('mousemove', onPadMove);
+    xyPad.addEventListener('mouseup', onPadEnd);
+    xyPad.addEventListener('mouseleave', onPadEnd);
+    xyPad.addEventListener('touchstart', onPadStart, { passive: false });
+    xyPad.addEventListener('touchmove', onPadMove, { passive: false });
+    xyPad.addEventListener('touchend', onPadEnd);
+
+    triggerBtn.addEventListener('click', onTriggerPress);
+    triggerBtn.addEventListener('touchstart', onTriggerPress, { passive: false });
+
+    // Prevent scrolling/zooming
+    document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+    // Load audio on page load
+    loadAudio();
+  </script>
+</body>
+</html>
